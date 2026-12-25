@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e0524">
+<meta name="mobile-web-app-capable" content="yes">
+<title>NovaAI</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Unbounded:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e0524;--panel:#201047d9;--ink:#f1eaff;--soft:#b9a9e0;--line:#4d3191;--nova:#c99bff;--me:#4c1d95}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-columns:300px 1fr;grid-template-rows:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:20px;overflow:auto}
+h1{font:600 22px Unbounded,system-ui,sans-serif;margin:0 0 16px;display:flex;align-items:center;gap:12px}
+#orb{width:24px;height:24px;border-radius:50%;flex:none;background:radial-gradient(circle,#fff 10%,var(--nova) 45%,transparent 72%)}
+.busy #orb{animation:p .9s ease-in-out infinite alternate}
+@keyframes p{to{transform:scale(1.7)}}
+@media(prefers-reduced-motion:reduce){.busy #orb{animation:none}}
+label{display:block;margin:12px 0 4px;font-weight:700}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+button{cursor:pointer;width:auto}
+button.main{background:var(--nova);border-color:var(--nova);color:var(--bg);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--nova);outline-offset:2px}
+main{display:flex;flex-direction:column;min-height:0}
+#chat{flex:1;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:70ch;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--me);padding:8px 14px;border-radius:14px 14px 2px 14px}
+.ai{border-left:3px solid var(--nova);padding-left:12px}
+form{display:flex;gap:8px;padding:16px 24px;border-top:1px solid var(--line)}
+form textarea{resize:none}
+#status{color:var(--soft);font-size:14px}
+progress{width:100%;accent-color:var(--nova)}
+#toggle{display:none}
+@media(max-width:720px){
+body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+aside{max-height:65dvh;border-right:0;border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 8px}
+h1{margin:0;font-size:18px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#toggle{display:block}
+.zu #settings{display:none}
+#status{margin:6px 0 0}
+#chat{padding:16px}
+form{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+}
+body{background:radial-gradient(60% 45% at 85% 8%,#7c3aed66,transparent),radial-gradient(60% 45% at 10% 95%,#c026d347,transparent),var(--bg)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(1px 1px at 25px 35px,#fff,transparent),radial-gradient(1.5px 1.5px at 140px 90px,#e9d5ff,transparent),radial-gradient(1px 1px at 80px 170px,#fff,transparent);background-size:190px 210px,270px 240px,310px 330px}
+aside,form{background:var(--panel);backdrop-filter:blur(6px)}
+input,select,textarea{background:#170a36}
+h1{text-shadow:0 0 14px #c084fc}
+button.main{box-shadow:0 0 18px #a855f780}
+.ai{filter:drop-shadow(0 0 8px #7c3aed66)}
+#chat:empty{justify-content:center;align-items:center;text-align:center}
+#chat:empty::before{content:"";width:120px;height:120px;flex:none;border-radius:50%;background:radial-gradient(circle,#fff 0 7%,#f0abfc 17%,#9333ea99 40%,transparent 70%);outline:1px solid #c084fc66;outline-offset:16px}
+#chat:empty::after{content:"Bereit zum Abheben? Lade ein Modell und schreib los.";color:var(--soft);max-width:26ch;margin-top:28px}
+</style>
+</head>
+<body>
+<aside>
+  <div class="top"><h1><span id="orb"></span><span id="title">NovaAI</span></h1><button id="toggle">Modell &amp; Einstellungen</button></div>
+  <p id="status">WebLLM wird geladen …</p>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <div id="settings">
+  <label for="name">Name</label><input id="name" value="NovaAI">
+  <label for="model">Sprachmodell</label><select id="model"><option value="">Modelle werden geladen …</option></select>
+  <label for="preset">Charakter</label><select id="preset"></select>
+  <label for="persona">So soll sich deine KI verhalten</label><textarea id="persona" rows="4"></textarea>
+  <label for="temp">Kreativität: <span id="tv"></span></label><input id="temp" type="range" min="0.1" max="1.3" step="0.1" value="0.7">
+  <p><button id="load" class="main" disabled>Modell laden</button> <button id="reset">Neuer Chat</button></p>
+  </div>
+</aside>
+<main>
+  <div id="chat"></div>
+  <form id="form"><textarea id="input" rows="2" placeholder="Schreib etwas …" aria-label="Nachricht"></textarea><button id="send" class="main" disabled>Senden</button></form>
+</main>
+<script>
+const say = t => document.getElementById("status").textContent = t;
+addEventListener("error", e => say("Fehler: " + e.message));
+addEventListener("unhandledrejection", e => say("Fehler: " + (e.reason?.message || e.reason)));
+if (!location.protocol.startsWith("http")) say("Falls hier nichts passiert: Öffne NovaAI über deinen GitHub-Pages-Link.");
+</script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const phone = matchMedia("(pointer:coarse)").matches;
+$("toggle").onclick = () => document.querySelector("aside").classList.toggle("zu");
+const presets = {
+  "Freundlich": "Du bist freundlich, hilfsbereit und erklärst Dinge einfach.",
+  "Witzig": "Du bist locker und witzig und bringst gern einen kurzen Spruch.",
+  "Lerncoach": "Du bist ein geduldiger Lerncoach. Erkläre Schritt für Schritt.",
+  "Gaming-Kumpel": "Du bist ein entspannter Gaming-Kumpel und redest locker über Spiele."
+};
+const recommended = phone ? ["Qwen2.5-0.5B-Instruct-q4f16_1-MLC", "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+  "Llama-3.2-1B-Instruct-q4f32_1-MLC", 
+  "SmolLM2-360M-Instruct-q4f16_1-MLC", "SmolLM2-360M-Instruct-q4f32_1-MLC"] : ["Qwen2.5-1.5B-Instruct-q4f16_1-MLC", "Llama-3.2-3B-Instruct-q4f16_1-MLC",
+  "Llama-3.2-1B-Instruct-q4f16_1-MLC", "Llama-3.2-1B-Instruct-q4f32_1-MLC"];
+let webllm, engine, loaded = null, busy = false, loading = false, log = [], saved = {};
+try { saved = JSON.parse(localStorage.getItem("nova")) || {}; } catch {}
+
+for (const p of [...Object.keys(presets), "Eigener"]) $("preset").add(new Option(p, p));
+$("persona").value = presets.Freundlich;
+for (const k of ["name", "preset", "persona", "temp"]) if (saved[k] !== undefined) $(k).value = saved[k];
+
+function save() {
+  $("title").textContent = document.title = $("name").value || "NovaAI";
+  $("tv").textContent = $("temp").value;
+  if ($("model").value) saved.model = $("model").value;
+  for (const k of ["name", "preset", "persona", "temp"]) saved[k] = $(k).value;
+  try { localStorage.setItem("nova", JSON.stringify(saved)); } catch {}
+}
+function buttons() {
+  const ready = loaded && loaded === $("model").value;
+  $("send").disabled = !busy && !ready;
+  $("send").textContent = busy ? "Stopp" : "Senden";
+  $("load").disabled = busy || loading || ready;
+  $("model").disabled = loading;
+  document.body.classList.toggle("busy", busy || loading);
+}
+function bubble(cls, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.textContent = text;
+  $("chat").append(d);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return d;
+}
+
+$("preset").onchange = () => { const t = presets[$("preset").value]; if (t) $("persona").value = t; save(); };
+$("persona").oninput = () => { $("preset").value = "Eigener"; save(); };
+$("name").oninput = $("temp").oninput = save;
+$("model").onchange = () => { save(); buttons(); $("status").textContent = "Klick auf „Modell laden“."; };
+$("reset").onclick = () => { if (!busy) { log = []; $("chat").textContent = ""; } };
+$("input").onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey && !phone) { e.preventDefault(); if (!busy) $("form").requestSubmit(); }
+};
+
+$("load").onclick = async () => {
+  const id = $("model").value;
+  loading = true; loaded = null; buttons(); $("bar").hidden = false;
+  let lock;
+  try { lock = await navigator.wakeLock?.request("screen"); } catch {}
+  try {
+    await engine?.unload();
+    engine = id.startsWith("cpu:")
+      ? await createCpu(id.slice(4), v => { $("bar").value = v; $("status").textContent = "Lädt: " + Math.round(v * 100) + " %"; })
+      : await webllm.CreateMLCEngine(id, {
+      appConfig: { ...webllm.prebuiltAppConfig, cacheBackend: "indexeddb" },
+      initProgressCallback: r => { $("bar").value = r.progress; $("status").textContent = r.text; }
+    });
+    loaded = id;
+    $("status").textContent = "Bereit. Schreib deine erste Nachricht.";
+    if (phone) document.querySelector("aside").classList.add("zu");
+  } catch (e) {
+    $("status").textContent = "Laden fehlgeschlagen: " + e.message + " Probier ein kleineres Modell oder eines mit „f32“ im Namen.";
+  }
+  lock?.release();
+  loading = false; $("bar").hidden = true; buttons();
+};
+
+const cpuCode = `
+import { pipeline, TextStreamer, InterruptableStoppingCriteria } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5";
+let gen;
+const stopper = new InterruptableStoppingCriteria();
+onmessage = async ({ data }) => {
+  try {
+    if (data.stop) return stopper.interrupt();
+    if (data.load) {
+      gen = await pipeline("text-generation", data.load, { device: "wasm", dtype: "q4",
+        progress_callback: p => { if (p.status === "progress" && p.file.includes("onnx")) postMessage({ progress: p.progress / 100 }); } });
+      return postMessage({ ready: true });
+    }
+    stopper.reset();
+    const streamer = new TextStreamer(gen.tokenizer, { skip_prompt: true, skip_special_tokens: true,
+      callback_function: token => postMessage({ token }) });
+    await gen(data.messages, { max_new_tokens: 200, do_sample: true, temperature: data.temperature, streamer, stopping_criteria: stopper });
+    postMessage({ done: true });
+  } catch (e) { postMessage({ error: e.message || String(e) }); }
+};`;
+
+function createCpu(model, onProgress) {
+  const worker = new Worker(URL.createObjectURL(new Blob([cpuCode], { type: "text/javascript" })), { type: "module" });
+  let handle;
+  worker.onmessage = e => handle?.(e.data);
+  worker.onerror = e => handle?.({ error: e.message || "CPU-Modus startet hier nicht. Versuch es in Chrome über den GitHub-Link." });
+  const cpuEngine = {
+    unload: async () => worker.terminate(),
+    interruptGenerate: () => worker.postMessage({ stop: true }),
+    chat: { completions: { create: async ({ messages, temperature }) => {
+      const queue = []; let wake;
+      handle = d => { queue.push(d); wake?.(); };
+      worker.postMessage({ messages, temperature });
+      return (async function* () {
+        for (;;) {
+          if (!queue.length) await new Promise(res => wake = res);
+          const d = queue.shift();
+          if (d.error) throw new Error(d.error);
+          if (d.done) return;
+          yield { choices: [{ delta: { content: d.token } }] };
+        }
+      })();
+    } } }
+  };
+  return new Promise((res, rej) => {
+    handle = d => {
+      if (d.ready) res(cpuEngine);
+      else if (d.error) { worker.terminate(); rej(new Error(d.error)); }
+      else onProgress(d.progress);
+    };
+    worker.postMessage({ load: model });
+  });
+}
+
+let run = 0, stop;
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return stop();
+  const text = $("input").value.trim();
+  if (!text || $("send").disabled) return;
+  $("input").value = "";
+  bubble("me", text);
+  log.push({ role: "user", content: text });
+  const out = bubble("ai", "…");
+  const id = ++run;
+  let answer = "", timer;
+  const fail = message => {
+    if (id !== run) return;
+    run++; clearTimeout(timer);
+    busy = false; loaded = null; log.pop();
+    engine?.unload().catch(() => {}); engine = null;
+    const hint = message.includes("Instance") ? " Der Grafikchip ist ausgestiegen. Wähle ein CPU-Modell." : "";
+    out.textContent = $("status").textContent = "Fehler: " + message + hint;
+    document.querySelector("aside").classList.remove("zu");
+    buttons();
+  };
+  const watch = ms => { clearTimeout(timer); timer = setTimeout(() => fail("Das Modell antwortet nicht. Lade es neu oder nimm ein kleineres."), ms); };
+  stop = () => { engine.interruptGenerate(); watch(4000); };
+  busy = true; buttons(); watch(120000);
+  try {
+    const system = `Du heißt ${$("name").value}. ${$("persona").value} Antworte auf Deutsch.`;
+    const stream = await engine.chat.completions.create({
+      messages: [{ role: "system", content: system }, ...log.slice(-9)],
+      temperature: Number($("temp").value), max_tokens: 500, stream: true
+    });
+    for await (const chunk of stream) {
+      if (id !== run) return;
+      watch(120000);
+      answer += chunk.choices[0]?.delta.content || "";
+      out.textContent = answer.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim() || "…";
+      $("chat").scrollTop = $("chat").scrollHeight;
+    }
+    if (id !== run) return;
+    clearTimeout(timer);
+    if (answer) log.push({ role: "assistant", content: answer }); else log.pop();
+    busy = false; buttons();
+  } catch (err) { fail(err?.message || String(err)); }
+};
+
+save();
+$("model").textContent = "";
+const cpu = document.createElement("optgroup");
+cpu.label = "Ohne Grafikchip (langsamer)";
+cpu.append(new Option("CPU: Qwen 0.5B, Deutsch (ca. 800 MB)", "cpu:onnx-community/Qwen2.5-0.5B-Instruct"),
+  new Option("CPU: SmolLM2 360M, Englisch (ca. 400 MB)", "cpu:HuggingFaceTB/SmolLM2-360M-Instruct"));
+$("model").append(cpu);
+if (saved.model?.startsWith("cpu:")) $("model").value = saved.model;
+buttons();
+try {
+  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  const f16 = !!adapter?.features.has("shader-f16");
+  webllm = await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.84/+esm");
+  const list = webllm.prebuiltAppConfig.model_list
+    .filter(m => !m.model_type && (f16 || !m.required_features?.includes("shader-f16")))
+    .sort((a, b) => (a.vram_required_MB || 1e9) - (b.vram_required_MB || 1e9));
+  const group = (label, models) => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    for (const m of models) {
+      const size = m.vram_required_MB ? ` (${(m.vram_required_MB / 1024).toFixed(1)} GB)` : "";
+      g.append(new Option(m.model_id.replace(/-MLC$/, "") + size, m.model_id));
+    }
+    $("model").append(g);
+  };
+  group("Empfohlen", recommended.map(id => list.find(m => m.model_id === id)).filter(Boolean));
+  group("Alle Modelle", list.filter(m => !recommended.includes(m.model_id)));
+  if (!phone && !saved.model?.startsWith("cpu:")) $("model").value = list.some(m => m.model_id === saved.model)
+    ? saved.model : $("model").querySelector('optgroup[label="Empfohlen"] option').value;
+  $("status").textContent = adapter ? "Wähle ein Modell und tippe auf „Modell laden“." : "WebGPU geht hier nicht. Nimm ein CPU-Modell.";
+} catch (e) {
+  $("status").textContent = "WebLLM konnte nicht geladen werden: " + e.message;
+}
+buttons();
+</script>
+</body>
+</html>
